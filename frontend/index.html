@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+
+<meta charset="UTF-8">
+
+<title>AI Code Refine</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+
+/* Smooth cards */
+
+.card{
+transition:all .25s ease;
+border-radius:16px;
+}
+
+.card:hover{
+transform:translateY(-3px);
+box-shadow:0 12px 28px rgba(0,0,0,0.12);
+z-index:10;
+}
+
+/* Smooth inputs */
+
+.input-rounded{
+border-radius:12px;
+}
+
+/* Dropdown width */
+
+.lang-select{
+width:180px;
+}
+
+</style>
+
+</head>
+
+
+<body class="bg-gray-100">
+
+<!-- HEADER -->
+
+<div class="bg-blue-700 text-white p-4 text-xl font-bold shadow">
+
+AI Code Review & Optimization
+
+</div>
+
+
+
+<div class="grid grid-cols-2 gap-6 p-6">
+
+
+<!-- LEFT PANEL -->
+
+<div class="bg-white p-4 card shadow">
+
+<h2 class="font-semibold mb-3">Your Code</h2>
+
+
+<select id="language"
+class="border p-2 mb-3 input-rounded lang-select">
+
+<option value="auto">Auto Detect</option>
+
+<option value="python">Python</option>
+
+<option value="javascript">JavaScript</option>
+
+<option value="java">Java</option>
+
+<option value="cpp">C++</option>
+
+</select>
+
+
+<textarea
+id="code"
+class="border w-full h-80 p-3 input-rounded"
+placeholder="Paste your code here..."></textarea>
+
+
+<button
+onclick="review()"
+class="bg-blue-600 text-white px-4 py-2 mt-3 rounded-lg">
+
+Review Code
+
+</button>
+
+</div>
+
+
+
+<!-- RIGHT PANEL -->
+
+<div class="space-y-5">
+
+
+<div class="bg-white p-4 card shadow">
+
+<div class="grid grid-cols-3 gap-4">
+
+<div>
+
+<div class="text-sm text-gray-500">Score</div>
+<div id="score"></div>
+
+</div>
+
+
+<div>
+
+<div class="text-sm text-gray-500">Time Complexity</div>
+<div id="time"></div>
+
+</div>
+
+
+<div>
+
+<div class="text-sm text-gray-500">Space Complexity</div>
+<div id="space"></div>
+
+</div>
+
+</div>
+
+
+<div class="mt-2 flex items-center gap-3">
+
+<span id="status"></span>
+
+
+<button id="rewriteBtn"
+class="hidden bg-green-600 text-white px-3 py-1 rounded-lg">
+
+Rewrite Code
+
+</button>
+
+</div>
+
+</div>
+
+
+
+<div class="bg-white p-4 card shadow">
+
+<h3 class="font-semibold mb-2">Metrics</h3>
+
+<canvas id="chart"></canvas>
+
+</div>
+
+</div>
+
+</div>
+
+
+
+<!-- DETECTED ISSUES -->
+
+<div class="bg-white p-5 m-6 card shadow">
+
+<h3 class="font-semibold mb-2">Detected Issues</h3>
+
+<div id="issues"></div>
+
+</div>
+
+
+
+<!-- OPTIMIZED CODE -->
+
+<div class="bg-white p-5 m-6 card shadow">
+
+<h3 class="font-semibold mb-2">Optimized Code</h3>
+
+<pre id="optimizedCode"
+class="bg-gray-100 p-4 rounded-lg"></pre>
+
+</div>
+
+
+
+<!-- WHY OPTIMIZATION MATTERS -->
+
+<div class="bg-white p-5 m-6 card shadow">
+
+<h3 class="font-semibold mb-2">Why Optimization Matters</h3>
+
+<div id="explanation"></div>
+
+</div>
+
+
+
+<!-- EXPECTED OUTPUT -->
+
+<div class="bg-white p-5 m-6 card shadow">
+
+<h3 class="font-semibold mb-2">Expected Output</h3>
+
+<pre id="expected"></pre>
+
+</div>
+
+
+
+<script>
+
+let chart=null
+
+async function review(){
+
+const code=document.getElementById("code").value
+const language=document.getElementById("language").value
+
+const res=await fetch("http://127.0.0.1:8000/api/review",{
+
+method:"POST",
+
+headers:{
+"Content-Type":"application/json"
+},
+
+body:JSON.stringify({code,language})
+
+})
+
+const data=await res.json()
+
+let cleaned=data.ai_review
+.replace(/```json/g,"")
+.replace(/```/g,"")
+
+const result=JSON.parse(cleaned)
+
+document.getElementById("score").innerText=result.overall_score+"/100"
+
+document.getElementById("time").innerText=data.time_complexity
+
+document.getElementById("space").innerText=data.space_complexity
+
+
+
+/* STATUS + REWRITE BUTTON */
+
+if(result.optimized_code && result.optimized_code !== code){
+
+document.getElementById("status").innerText="Needs Optimization"
+
+document.getElementById("rewriteBtn").style.display="inline-block"
+
+}else{
+
+document.getElementById("status").innerHTML="<span class='text-green-600'>Already Optimized</span>"
+
+document.getElementById("rewriteBtn").style.display="none"
+
+}
+
+
+
+renderGraph(result)
+
+renderIssues(result)
+
+renderOptimization(result)
+
+}
+
+
+
+function renderGraph(result){
+
+const ctx=document.getElementById("chart")
+
+if(chart) chart.destroy()
+
+chart=new Chart(ctx,{
+
+type:"radar",
+
+data:{
+
+labels:["Readability","Performance","Security","Maintainability"],
+
+datasets:[{
+
+label:"Code Quality",
+
+data:[result.readability,result.performance,result.security,result.maintainability],
+
+backgroundColor:"rgba(37,99,235,0.2)",
+
+borderColor:"#2563eb"
+
+}]
+
+},
+
+options:{
+scales:{r:{min:0,max:100}}
+}
+
+})
+
+}
+
+
+
+function renderIssues(result){
+
+let html=""
+
+result.issues.forEach(i=>{
+
+html+=`<div class="text-red-600 mb-1">${i.type} : ${i.message}</div>`
+
+})
+
+document.getElementById("issues").innerHTML=html
+
+}
+
+
+
+function renderOptimization(result){
+
+document.getElementById("optimizedCode").innerText=result.optimized_code
+
+document.getElementById("explanation").innerText=result.optimization_explanation
+
+document.getElementById("expected").innerText=result.expected_output
+
+
+
+/* Rewrite button action */
+
+document.getElementById("rewriteBtn").onclick=function(){
+
+document.getElementById("code").value=result.optimized_code
+
+}
+
+}
+
+</script>
+
+
+</body>
+
+</html>
